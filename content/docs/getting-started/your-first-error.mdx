@@ -1,0 +1,66 @@
+---
+title: Your First Error
+description: See how TraceKit captures a real bug in a small Python script without changing your error handling.
+---
+
+TraceKit does not replace Python tracebacks. When a real bug happens, TraceKit records the error event and span status, then lets Python's original exception propagate normally.
+
+## A realistic script with a bug
+
+Suppose you are processing a list of customer orders, and one order dictionary is missing the `"qty"` key.
+
+```python filename="orders.py" highlight="4,13-14,19-20"
+import time
+import tracekit
+
+tracekit.init(output="console", environment="test")
+
+orders = [
+    {"id": 1, "price": 100, "qty": 2},
+    {"id": 2, "price": 250, "qty": 1},
+    {"id": 3, "price": 80},  # missing "qty"
+    {"id": 4, "price": 40, "qty": 5},
+]
+
+@tracekit.trace
+def calculate_total(order: dict) -> int:
+    time.sleep(0.05)
+    return order["price"] * order["qty"]
+
+@tracekit.trace
+def process_all() -> int:
+    total = 0
+    for order in orders:
+        total += calculate_total(order)
+    return total
+
+print("Grand total:", process_all())
+```
+
+## Run it
+
+```bash filename="terminal"
+python orders.py
+```
+
+Expected output:
+
+```text filename="output"
+[TraceKit 2026-11-28 09:30:49] SPAN    calculate_total (51.07ms) ok
+[TraceKit 2026-11-28 09:30:50] SPAN    calculate_total (55.03ms) ok
+[TraceKit 2026-11-28 09:30:50] ERROR   KeyError: 'qty'  orders.py:16 in calculate_total
+[TraceKit 2026-11-28 09:30:50] SPAN    calculate_total (57.79ms) error
+[TraceKit 2026-11-28 09:30:50] ERROR   KeyError: 'qty'  orders.py:16 in calculate_total
+[TraceKit 2026-11-28 09:30:50] SPAN    process_all (164.72ms) error
+Traceback (most recent call last):
+  File "orders.py", line 25, in <module>
+    print("Grand total:", process_all())
+  ...
+KeyError: 'qty'
+```
+
+## Reading the output
+
+- Orders 1 and 2 succeeded, so `calculate_total` recorded `ok` spans.
+- Order 3 raised `KeyError: 'qty'` at `orders.py:16`.
+- Both `@trace` wrappers recorded the exception and marked their spans as `error`, while the original `KeyError` still reached Python's top-level traceback.

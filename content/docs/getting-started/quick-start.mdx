@@ -1,0 +1,54 @@
+---
+title: Quick Start
+description: Get TraceKit running in a Python script in under two minutes.
+---
+
+This tutorial shows how to initialize TraceKit, time a function, and log a message in one small script.
+
+## 1. Install the SDK
+
+<InstallTabs />
+
+## 2. Create `app.py`
+
+Call `tracekit.init()` once at startup, decorate a function with `@tracekit.trace`, and call `tracekit.flush()` before your short-lived script exits.
+
+```python filename="app.py" highlight="4,6-7,13"
+import time
+import tracekit
+
+tracekit.init(output="console", environment="production")
+
+@tracekit.trace
+def process_order(order_id: int) -> dict:
+    time.sleep(0.012)
+    return {"id": order_id, "status": "ok"}
+
+tracekit.capture_message("Service started", level="info")
+process_order(101)
+tracekit.flush()
+```
+
+<Callout type="tip" title="Why call flush()?">
+TraceKit sends events on a background daemon thread so your app never blocks. In short-lived scripts, call `tracekit.flush()` at the end so queued events finish printing before Python exits.
+</Callout>
+
+## 3. Run the script
+
+```bash filename="terminal"
+python app.py
+```
+
+Expected output (written to `stderr`):
+
+```text filename="output"
+[TraceKit 2026-11-28 09:56:01] INFO    Service started
+[TraceKit 2026-11-28 09:56:01] SPAN    process_order (15.03ms) ok
+```
+
+## What just happened
+
+1. `tracekit.init()` configured the console sink and installed automatic exception hooks.
+2. `capture_message()` queued an info event.
+3. `@tracekit.trace` timed `process_order(101)` and queued a span event with its duration in milliseconds.
+4. `flush()` waited for the background worker to write both lines.

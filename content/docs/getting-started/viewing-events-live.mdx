@@ -1,0 +1,69 @@
+---
+title: Viewing Events Live
+description: Watch events in real time using tracekit tail or the built-in browser viewer.
+---
+
+Console output is great for local runs, but when you run a background worker or web server, you can stream events to a file or to TraceKit's local HTTP viewer.
+
+## Option 1: Tail a JSONL file
+
+Point TraceKit at a `.jsonl` file:
+
+```python filename="worker.py"
+import time
+import tracekit
+
+tracekit.init(output="file:events.jsonl", environment="dev")
+
+for i in range(5):
+    tracekit.capture_message(f"Processed job {i}", level="info")
+    time.sleep(1)
+
+tracekit.flush()
+```
+
+First create the file (or start `worker.py`), then in a second terminal run:
+
+```bash filename="terminal"
+tracekit tail events.jsonl
+```
+
+Expected output as new events arrive:
+
+```text filename="output"
+[tracekit tail] Watching events.jsonl … (Ctrl+C to stop)
+[2026-11-28 09:56:01] INFO    Processed job 0
+[2026-11-28 09:56:02] INFO    Processed job 1
+```
+
+<Callout type="note">
+`tracekit tail` seeks to the end of the file when it starts, so it displays events written after you start tailing.
+</Callout>
+
+## Option 2: Use the local HTTP viewer
+
+Start the built-in web viewer in one terminal:
+
+```bash filename="terminal"
+tracekit serve --port 8765
+```
+
+Expected output:
+
+```text filename="output"
+[tracekit serve] Listening on http://127.0.0.1:8765
+[tracekit serve] Ingest: http://127.0.0.1:8765/ingest  (POST JSON)
+[tracekit serve] Press Ctrl-C to stop.
+```
+
+Then configure your app to send events to `/ingest`:
+
+```python filename="app.py"
+import tracekit
+
+tracekit.init(output="http://127.0.0.1:8765/ingest", environment="dev")
+tracekit.capture_message("Hello from local viewer", level="info")
+tracekit.shutdown()
+```
+
+Open `http://127.0.0.1:8765` in your browser. The page auto-refreshes every 2 seconds and keeps the last 500 events in memory.
